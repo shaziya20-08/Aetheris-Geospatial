@@ -1,0 +1,1556 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AETHERIS // Multi-Modal Disaster Intelligence & Agentic Response</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Leaflet CSS & JS for Interactive Geospatial Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        obsidian: {
+                            950: '#070A0F',
+                            900: '#0B0F17',
+                            850: '#101622',
+                            800: '#161F30',
+                            700: '#1E293B',
+                        },
+                        tactical: {
+                            cyan: '#06B6D4',
+                            emerald: '#10B981',
+                            amber: '#F59E0B',
+                            crimson: '#EF4444',
+                            indigo: '#6366F1'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Scrollbars for Tactical UI */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0B0F17;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1E293B;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #334155;
+        }
+
+        /* Leaflet Dark Map Customization */
+        .leaflet-container {
+            background-color: #070A0F !important;
+            font-family: 'Inter', sans-serif !important;
+        }
+        .leaflet-control-attribution {
+            background: rgba(11, 15, 23, 0.8) !important;
+            color: #64748B !important;
+            font-size: 10px !important;
+            backdrop-filter: blur(4px);
+        }
+        .leaflet-control-attribution a {
+            color: #06B6D4 !important;
+        }
+        .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+            background: #101622 !important;
+            color: #F8FAFC !important;
+            border: 1px solid #1E293B !important;
+            border-radius: 8px !important;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.7) !important;
+        }
+
+        /* Spectral Layer Visual Filters on Map Tiles */
+        .filter-optical {
+            filter: contrast(1.08) saturate(1.1) brightness(0.95);
+        }
+        .filter-sar {
+            filter: grayscale(100%) contrast(1.85) brightness(0.85) invert(0.05);
+        }
+        .filter-hyperspectral {
+            filter: hue-rotate(195deg) saturate(2.6) contrast(1.35) brightness(0.9);
+        }
+
+        /* Subtle Tactical Grid Overlay */
+        .bg-tactical-grid {
+            background-size: 32px 32px;
+            background-image: 
+                linear-gradient(to right, rgba(30, 41, 59, 0.25) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(30, 41, 59, 0.25) 1px, transparent 1px);
+        }
+
+        /* Pulsing Marker Animation */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.85); opacity: 0.9; }
+            70% { transform: scale(2.1); opacity: 0; }
+            100% { transform: scale(2.1); opacity: 0; }
+        }
+        .marker-pulse::before {
+            content: '';
+            position: absolute;
+            inset: -4px;
+            border-radius: 9999px;
+            border: 2px solid currentColor;
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+
+        /* Glassmorphism utility */
+        .glass-panel {
+            background: rgba(16, 22, 34, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(51, 65, 85, 0.5);
+        }
+    </style>
+</head>
+<body class="bg-obsidian-950 text-slate-200 antialiased selection:bg-cyan-500/30 selection:text-cyan-200 overflow-x-hidden lg:overflow-hidden lg:h-screen flex flex-col">
+
+    <!-- TOP COMMAND BAR -->
+    <header class="h-14 border-b border-slate-800/80 bg-obsidian-900/95 px-4 flex items-center justify-between shrink-0 z-30">
+        <!-- Brand & Operational Status -->
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500/20 to-indigo-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400">
+                <i data-lucide="radar" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <span class="font-semibold tracking-tight text-white text-sm sm:text-base">AETHERIS</span>
+                    <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">Geo-Agent v4.2</span>
+                </div>
+                <p class="text-[11px] text-slate-400 hidden sm:block">Multi-Spectral EO &amp; Photogrammetric UAV Disaster Intelligence</p>
+            </div>
+        </div>
+
+        <!-- Scenario Selector Tabs -->
+        <div class="flex items-center bg-obsidian-950 p-1 rounded-lg border border-slate-800 overflow-x-auto max-w-[55vw] sm:max-w-none">
+            <button onclick="switchScenario('cyclone')" id="btn-scenario-cyclone" class="scenario-btn px-3 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 whitespace-nowrap bg-slate-800 text-white shadow-sm">
+                <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+                Cyclone &amp; Surge (Chennai)
+            </button>
+            <button onclick="switchScenario('earthquake')" id="btn-scenario-earthquake" class="scenario-btn px-3 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap">
+                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                Seismic Collapse (Uttarkashi)
+            </button>
+            <button onclick="switchScenario('flood')" id="btn-scenario-flood" class="scenario-btn px-3 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition-all flex items-center gap-1.5 whitespace-nowrap">
+                <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+                Riverine Flood (Brahmaputra)
+            </button>
+        </div>
+
+        <!-- Right System Telemetry Pill -->
+        <div class="hidden xl:flex items-center gap-4 text-xs font-mono">
+            <div class="flex items-center gap-2 px-2.5 py-1 rounded-md bg-obsidian-950 border border-slate-800">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="text-slate-400">CONSTELLATION:</span>
+                <span class="text-slate-200">NavIC + Galileo RTK</span>
+            </div>
+            <button onclick="triggerFullAgentAnalysis()" class="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-obsidian-950 font-sans font-semibold text-xs transition-all flex items-center gap-1.5 shadow-lg shadow-cyan-500/20">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                Run Agentic Re-Synthesis
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN WORKSPACE GRID -->
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-0 overflow-y-auto lg:overflow-hidden">
+        
+        <!-- LEFT PANEL (4 cols on lg): UAV Annotated Video & Photogrammetric Georeferencing Engine -->
+        <section class="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-800/80 bg-obsidian-900 flex flex-col lg:h-full lg:overflow-y-auto">
+            
+            <!-- UAV Stream Header -->
+            <div class="p-3.5 border-b border-slate-800/80 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="video" class="w-4 h-4 text-cyan-400"></i>
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-200">UAV Gimbal Feed &amp; CV Detection</h2>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-red-500/15 text-red-400 border border-red-500/30 flex items-center gap-1">
+                        <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping"></span> LIVE LINK
+                    </span>
+                    <button onclick="toggleVideoPlay()" id="btn-play-pause" class="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors" title="Play/Pause Feed">
+                        <i data-lucide="pause" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Interactive Annotated UAV Canvas Viewport -->
+            <div class="relative w-full aspect-video bg-obsidian-950 border-b border-slate-800/80 overflow-hidden select-none group">
+                <canvas id="uav-canvas" class="w-full h-full block cursor-crosshair"></canvas>
+                
+                <!-- HUD Overlay Top Left -->
+                <div class="absolute top-2.5 left-2.5 pointer-events-none font-mono text-[10px] leading-tight text-cyan-300/90 bg-obsidian-950/75 px-2 py-1 rounded border border-cyan-500/20 backdrop-blur-sm">
+                    <div id="hud-uav-id">UAV: HERON-MK2 // ALT: 142.4m AGL</div>
+                    <div id="hud-gnss-coords">GNSS: 13.0475°N, 80.2824°E (PDOP 0.8)</div>
+                </div>
+
+                <!-- HUD Overlay Bottom Right -->
+                <div class="absolute bottom-2.5 right-2.5 pointer-events-none font-mono text-[10px] text-slate-300 bg-obsidian-950/75 px-2 py-1 rounded border border-slate-700/60 backdrop-blur-sm">
+                    <span id="hud-det-count">CV OBJECTS: 4 TRACKED</span>
+                </div>
+            </div>
+
+            <!-- Photogrammetric Georeferencing & Camera Matrix Controls -->
+            <div class="p-3.5 border-b border-slate-800/80 bg-obsidian-950/40">
+                <div class="flex items-center justify-between mb-2.5">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                        <i data-lucide="compass" class="w-3.5 h-3.5 text-cyan-400"></i>
+                        Photogrammetric Ray-Cast Parameters
+                    </span>
+                    <span class="text-[10px] font-mono text-emerald-400">Collinearity Eq. Active</span>
+                </div>
+
+                <!-- Camera Intrinsics & Extrinsics Grid -->
+                <div class="grid grid-cols-3 gap-2 mb-3 font-mono text-[11px]">
+                    <div class="p-2 rounded-lg bg-obsidian-900 border border-slate-800">
+                        <div class="text-[9px] text-slate-500 uppercase">Focal (f) / Sensor</div>
+                        <div class="text-slate-200 font-medium" id="param-focal">24.0mm / 35mm</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-obsidian-900 border border-slate-800">
+                        <div class="text-[9px] text-slate-500 uppercase">Principal (cx,cy)</div>
+                        <div class="text-slate-200 font-medium" id="param-principal">960, 540 px</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-obsidian-900 border border-slate-800">
+                        <div class="text-[9px] text-slate-500 uppercase">GSD Resolution</div>
+                        <div class="text-cyan-400 font-medium" id="param-gsd">1.85 cm/px</div>
+                    </div>
+                </div>
+
+                <!-- Interactive Gimbal Pitch / Yaw / Altitude Sliders -->
+                <div class="space-y-2.5 text-xs">
+                    <div>
+                        <div class="flex justify-between text-[11px] font-mono mb-1">
+                            <span class="text-slate-400">Gimbal Pitch (θ)</span>
+                            <span class="text-cyan-400" id="val-pitch">-48.0°</span>
+                        </div>
+                        <input type="range" id="slider-pitch" min="-85" max="-20" value="-48" oninput="updateCameraExtrinsics()" class="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <div class="flex justify-between text-[11px] font-mono mb-1">
+                                <span class="text-slate-400">Heading Yaw (ψ)</span>
+                                <span class="text-cyan-400" id="val-yaw">112°</span>
+                            </div>
+                            <input type="range" id="slider-yaw" min="0" max="359" value="112" oninput="updateCameraExtrinsics()" class="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-[11px] font-mono mb-1">
+                                <span class="text-slate-400">UAV Alt (Z₀)</span>
+                                <span class="text-cyan-400" id="val-alt">142m</span>
+                            </div>
+                            <input type="range" id="slider-alt" min="60" max="250" value="142" oninput="updateCameraExtrinsics()" class="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Detected Objects & Projected Ground Coordinates Table -->
+            <div class="p-3.5 flex-1 flex flex-col">
+                <div class="flex items-center justify-between mb-2.5">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                        <i data-lucide="crosshair" class="w-3.5 h-3.5 text-amber-400"></i>
+                        Georeferenced Detections (Ground Est.)
+                    </span>
+                    <span class="text-[10px] text-slate-400">Click to focus on map</span>
+                </div>
+                <div id="detections-list" class="space-y-2 overflow-y-auto pr-0.5">
+                    <!-- Populated dynamically via JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- CENTER PANEL (5 cols on lg): Multi-Spectral Satellite & Geospatial Reasoning Map -->
+        <section class="lg:col-span-5 relative flex flex-col h-[560px] lg:h-full bg-obsidian-950 border-b lg:border-b-0 lg:border-r border-slate-800/80">
+            
+            <!-- Floating Multi-Spectral Modality Switcher -->
+            <div class="absolute top-3 left-3 right-3 z-[500] flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+                <div class="glass-panel p-1 rounded-xl flex items-center gap-1 pointer-events-auto shadow-xl">
+                    <button onclick="setImageryMode('optical')" id="mode-optical" class="imagery-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition-all flex items-center gap-1.5">
+                        <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                        HR Optical (0.3m)
+                    </button>
+                    <button onclick="setImageryMode('sar')" id="mode-sar" class="imagery-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition-all flex items-center gap-1.5">
+                        <i data-lucide="waves" class="w-3.5 h-3.5"></i>
+                        C-Band SAR
+                    </button>
+                    <button onclick="setImageryMode('hyperspectral')" id="mode-hyperspectral" class="imagery-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition-all flex items-center gap-1.5">
+                        <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                        Hyperspectral (SWIR)
+                    </button>
+                </div>
+
+                <!-- Geospatial Layer Toggles -->
+                <div class="glass-panel px-2.5 py-1.5 rounded-xl flex items-center gap-3 text-[11px] pointer-events-auto shadow-xl">
+                    <label class="flex items-center gap-1.5 cursor-pointer text-slate-300">
+                        <input type="checkbox" id="toggle-routes" checked onchange="toggleMapLayers()" class="rounded bg-slate-800 border-slate-600 text-cyan-500 focus:ring-0">
+                        <span>Routes</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 cursor-pointer text-slate-300">
+                        <input type="checkbox" id="toggle-fov" checked onchange="toggleMapLayers()" class="rounded bg-slate-800 border-slate-600 text-cyan-500 focus:ring-0">
+                        <span>UAV FOV</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 cursor-pointer text-slate-300">
+                        <input type="checkbox" id="toggle-facilities" checked onchange="toggleMapLayers()" class="rounded bg-slate-800 border-slate-600 text-cyan-500 focus:ring-0">
+                        <span>Facilities</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Interactive Leaflet Map Container -->
+            <div id="disaster-map" class="w-full h-full z-10"></div>
+
+            <!-- Bottom Spectral Band & Spatial Legend Overlay -->
+            <div class="absolute bottom-3 left-3 right-3 z-[500] pointer-events-none flex flex-col sm:flex-row items-start sm:items-end justify-between gap-2">
+                <!-- Active Sensor Telemetry Readout -->
+                <div class="glass-panel p-2.5 rounded-xl pointer-events-auto max-w-sm shadow-xl">
+                    <div class="flex items-center gap-2 mb-1">
+                        <span id="sensor-badge" class="w-2 h-2 rounded-full bg-cyan-400"></span>
+                        <span id="sensor-title" class="text-xs font-semibold text-white">WorldView-3 Pansharpened RGB</span>
+                    </div>
+                    <p id="sensor-desc" class="text-[11px] text-slate-400 leading-relaxed">
+                        30cm spatial resolution showing structural roof shear, debris fields, and surface inundation boundaries.
+                    </p>
+                </div>
+
+                <!-- Map Legend -->
+                <div class="glass-panel px-3 py-2 rounded-xl pointer-events-auto text-[10px] font-mono space-y-1 shadow-xl">
+                    <div class="flex items-center gap-2">
+                        <span class="w-3 h-0.5 bg-emerald-400 inline-block"></span>
+                        <span class="text-slate-300">Accessible Corridor</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3 h-0.5 bg-red-500 border-b border-dashed border-red-400 inline-block"></span>
+                        <span class="text-slate-300">Blocked / Severed Road</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400/30 border border-cyan-400 inline-block"></span>
+                        <span class="text-slate-300">UAV Ground Footprint</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- RIGHT PANEL (3 cols on lg): Agentic AI Spatial Reasoning & Resource Dispatch -->
+        <section class="lg:col-span-3 bg-obsidian-900 flex flex-col lg:h-full lg:overflow-y-auto">
+            
+            <!-- Agent Header -->
+            <div class="p-3.5 border-b border-slate-800/80 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="cpu" class="w-4 h-4 text-indigo-400"></i>
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-200">Agentic Spatial Planner</h2>
+                </div>
+                <span id="agent-status-pill" class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    SYNTHESIZED
+                </span>
+            </div>
+
+            <!-- Agentic Reasoning Trace (Multi-step Chain of Thought) -->
+            <div class="p-3.5 border-b border-slate-800/80 bg-obsidian-950/30">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Autonomous Reasoning Trace</span>
+                    <button onclick="triggerFullAgentAnalysis()" class="text-[11px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1">
+                        <i data-lucide="refresh-cw" class="w-3 h-3"></i> Re-evaluate
+                    </button>
+                </div>
+                <div id="agent-trace-container" class="space-y-2 text-xs">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+
+            <!-- Priority Zones & Recommended Resource Dispatch -->
+            <div class="p-3.5 border-b border-slate-800/80">
+                <div class="flex items-center justify-between mb-2.5">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                        <i data-lucide="siren" class="w-3.5 h-3.5 text-red-400"></i>
+                        Urgent Priority Zones &amp; Dispatch
+                    </span>
+                </div>
+                <div id="priority-zones-list" class="space-y-2.5">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+
+            <!-- Interactive Agent Copilot Query -->
+            <div class="p-3.5 mt-auto bg-obsidian-950/60">
+                <label class="block text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
+                    Query Geospatial Agent (Gemini 3 Flash)
+                </label>
+                <div id="agent-chat-response" class="hidden mb-2.5 p-2.5 rounded-lg bg-obsidian-900 border border-indigo-500/30 text-xs text-slate-200 leading-relaxed max-h-36 overflow-y-auto">
+                </div>
+                <form onsubmit="handleAgentQuery(event)" class="flex gap-1.5">
+                    <input type="text" id="agent-query-input" placeholder="e.g., Reroute ambulances around flooded bridge..." class="flex-1 bg-obsidian-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500">
+                    <button type="submit" id="btn-agent-send" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition-colors flex items-center justify-center shrink-0">
+                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                    </button>
+                </form>
+                <div class="flex flex-wrap gap-1.5 mt-2">
+                    <button type="button" onclick="quickPrompt('Which hospital has unobstructed road access?')" class="text-[10px] px-2 py-1 rounded bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/60 transition-colors">
+                        Nearest open hospital?
+                    </button>
+                    <button type="button" onclick="quickPrompt('Analyze SAR backscatter & SWIR chemical anomalies')" class="text-[10px] px-2 py-1 rounded bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/60 transition-colors">
+                        SAR + SWIR anomalies
+                    </button>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- TOAST NOTIFICATION CONTAINER (Replaces alert) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        // =========================================================================
+        // 1. MULTI-DISASTER SCENARIO KNOWLEDGE BASE & GEOSPATIAL DATA
+        // =========================================================================
+        const SCENARIOS = {
+            cyclone: {
+                id: 'cyclone',
+                name: 'Cyclone Michaung — Coastal Surge & Flood',
+                center: [13.0475, 80.2680],
+                zoom: 14,
+                uav: {
+                    id: 'HERON-MK2',
+                    gnss: { lat: 13.0492, lon: 80.2745, alt: 142, pdop: 0.8 },
+                    intrinsics: { focalMm: 24.0, sensorWidthMm: 35.9, widthPx: 1920, heightPx: 1080 },
+                    extrinsics: { pitch: -48, yaw: 112, roll: 1.2 },
+                    theme: 'flood'
+                },
+                sensors: {
+                    optical: {
+                        title: 'WorldView-3 Pansharpened RGB (0.30m)',
+                        desc: 'High-resolution electro-optical capture showing coastal storm surge inundation, downed 11kV feeders, and stranded civilian vehicles.',
+                        color: '#06B6D4'
+                    },
+                    sar: {
+                        title: 'Sentinel-1 / RISAT-2B C-Band SAR (VV+VH)',
+                        desc: 'Specular dark backscatter isolates standing floodwater beneath dense cloud cover; bright double-bounce highlights intact concrete structures.',
+                        color: '#E2E8F0'
+                    },
+                    hyperspectral: {
+                        title: 'PRISMA Hyperspectral SWIR (400–2500nm)',
+                        desc: 'Short-wave infrared spectral unmixing detects hydrocarbon sheen runoff near industrial substation and high turbidity silt plumes.',
+                        color: '#C084FC'
+                    }
+                },
+                detections: [
+                    {
+                        id: 'DET-01',
+                        label: 'Stranded Bus & 14 Civilians',
+                        category: 'Humanitarian / Life Safety',
+                        severity: 'CRITICAL',
+                        confidence: 0.96,
+                        px: [0.34, 0.56], // Normalized image coordinates (u, v)
+                        box: [0.27, 0.48, 0.14, 0.15],
+                        damageNote: 'Surrounded by 1.3m turbid surge water; engine stalled.',
+                        baseLat: 13.0468,
+                        baseLon: 80.2712
+                    },
+                    {
+                        id: 'DET-02',
+                        label: 'Buckled Causeway Span',
+                        category: 'Transport Infrastructure',
+                        severity: 'CRITICAL',
+                        confidence: 0.93,
+                        px: [0.68, 0.42],
+                        box: [0.58, 0.35, 0.20, 0.13],
+                        damageNote: '22m deck washout detected via SAR phase decorrelation.',
+                        baseLat: 13.0510,
+                        baseLon: 80.2785
+                    },
+                    {
+                        id: 'DET-03',
+                        label: 'Submerged 33kV Substation',
+                        category: 'Power Grid / HazMat',
+                        severity: 'HIGH',
+                        confidence: 0.91,
+                        px: [0.24, 0.28],
+                        box: [0.17, 0.20, 0.15, 0.14],
+                        damageNote: 'SWIR band indicates transformer oil sheen on water surface.',
+                        baseLat: 13.0435,
+                        baseLon: 80.2640
+                    },
+                    {
+                        id: 'DET-04',
+                        label: 'Collapsed Warehouse Roof',
+                        category: 'Structural Damage',
+                        severity: 'MODERATE',
+                        confidence: 0.88,
+                        px: [0.76, 0.72],
+                        box: [0.67, 0.64, 0.18, 0.16],
+                        damageNote: 'Corrugated truss failure; thermal scan shows zero occupancy.',
+                        baseLat: 13.0422,
+                        baseLon: 80.2760
+                    }
+                ],
+                facilities: [
+                    { name: 'Royapettah Trauma Center', type: 'Hospital (240 Beds)', status: 'OPERATIONAL', lat: 13.0545, lon: 80.2615 },
+                    { name: 'Marina Relief Staging Hub', type: 'NDRF Logistics Depot', status: 'OPERATIONAL', lat: 13.0405, lon: 80.2795 },
+                    { name: 'Mylapore 33kV Grid Station', type: 'Power Infrastructure', status: 'OFFLINE / FLOODED', lat: 13.0435, lon: 80.2640 }
+                ],
+                routes: [
+                    {
+                        name: 'Corridor Alpha (Kamarajar Salai North)',
+                        status: 'ACCESSIBLE',
+                        clearance: 'Dry / Elevated +2.4m',
+                        coords: [[13.0405, 80.2795], [13.0450, 80.2750], [13.0468, 80.2712], [13.0545, 80.2615]]
+                    },
+                    {
+                        name: 'Santhome Coastal Link',
+                        status: 'BLOCKED',
+                        clearance: 'Severed Bridge + 1.4m Surge',
+                        coords: [[13.0405, 80.2795], [13.0510, 80.2785], [13.0560, 80.2770]]
+                    }
+                ],
+                agentTrace: [
+                    { step: '01 // Photogrammetry', text: 'Projected 4 UAV bounding boxes onto SRTM 30m DEM using NavIC RTK pose (Alt 142m, Pitch -48°). Mean ground error ±0.42m.' },
+                    { step: '02 // Multi-Spectral Fusion', text: 'C-Band SAR confirms 1.3m flood depth around DET-01 (Stranded Bus). SWIR hyperspectral flags transformer oil plume at DET-03.' },
+                    { step: '03 // Network Routing', text: 'Santhome Coastal Link severed at DET-02. Computed unobstructed elevated route via Corridor Alpha to Royapettah Trauma Center (6 min ETA).' }
+                ],
+                recommendations: [
+                    {
+                        id: 'REC-01',
+                        zone: 'Sector 4B — Stranded Transit Bus (DET-01)',
+                        urgency: 'IMMEDIATE (P1)',
+                        action: 'Deploy 2x Amphibious Swift-Water Rescue Boats + 1x ALS Ambulance via Corridor Alpha.',
+                        rationale: '14 civilians isolated with rising tide; water depth exceeds standard truck wading limit (0.8m).',
+                        unit: 'NDRF Team 04 (1.1 km away)'
+                    },
+                    {
+                        id: 'REC-02',
+                        zone: 'Mylapore Substation Perimeter (DET-03)',
+                        urgency: 'URGENT (P2)',
+                        action: 'Dispatch HazMat Containment Booms & Remote Grid Isolation Crew.',
+                        rationale: 'Hyperspectral SWIR anomaly (2200nm) confirms dielectric oil leak spreading toward residential storm drains.',
+                        unit: 'TANGEDCO Rapid Unit + HazMat-2'
+                    }
+                ]
+            },
+
+            earthquake: {
+                id: 'earthquake',
+                name: 'M6.4 Seismic Event — Alpine Structural Collapse',
+                center: [30.7268, 78.4354],
+                zoom: 14,
+                uav: {
+                    id: 'DRISHTI-VTOL',
+                    gnss: { lat: 30.7285, lon: 78.4380, alt: 165, pdop: 0.9 },
+                    intrinsics: { focalMm: 35.0, sensorWidthMm: 35.9, widthPx: 1920, heightPx: 1080 },
+                    extrinsics: { pitch: -55, yaw: 215, roll: -0.8 },
+                    theme: 'seismic'
+                },
+                sensors: {
+                    optical: {
+                        title: 'Pleiades Neo Tri-Stereo RGB (0.30m)',
+                        desc: 'Orthorectified post-quake imagery revealing pancake structural collapses, masonry debris aprons, and surface fault scarps.',
+                        color: '#F59E0B'
+                    },
+                    sar: {
+                        title: 'ALOS-2 L-Band InSAR Coherence Map',
+                        desc: 'Interferometric phase coherence loss pinpoints millimeter-scale ground subsidence and active landslide slip planes.',
+                        color: '#E2E8F0'
+                    },
+                    hyperspectral: {
+                        title: 'Hyperspectral Concrete Dust & Thermal Plume',
+                        desc: 'Silicate particulate signature and localized thermal hotspots identify active structural voids and ruptured gas mains.',
+                        color: '#C084FC'
+                    }
+                },
+                detections: [
+                    {
+                        id: 'EQ-01',
+                        label: 'Multi-Story Clinic Pancake Collapse',
+                        category: 'Search & Rescue (USAR)',
+                        severity: 'CRITICAL',
+                        confidence: 0.97,
+                        px: [0.42, 0.48],
+                        box: [0.33, 0.39, 0.18, 0.18],
+                        damageNote: 'Complete 3-floor pancaking; thermal pockets detected in NE void.',
+                        baseLat: 30.7262,
+                        baseLon: 78.4345
+                    },
+                    {
+                        id: 'EQ-02',
+                        label: 'Rockslide Highway Blockage (NH-34)',
+                        category: 'Lifeline Corridor',
+                        severity: 'CRITICAL',
+                        confidence: 0.95,
+                        px: [0.72, 0.35],
+                        box: [0.62, 0.27, 0.21, 0.16],
+                        damageNote: '4,200 m³ boulder scree blocking primary valley supply artery.',
+                        baseLat: 30.7310,
+                        baseLon: 78.4425
+                    },
+                    {
+                        id: 'EQ-03',
+                        label: 'Sheared Pier Steel Bridge',
+                        category: 'Critical Bridge',
+                        severity: 'HIGH',
+                        confidence: 0.89,
+                        px: [0.25, 0.65],
+                        box: [0.18, 0.57, 0.15, 0.15],
+                        damageNote: 'Lateral pier displacement of 38cm; unsafe for heavy excavators.',
+                        baseLat: 30.7225,
+                        baseLon: 78.4310
+                    }
+                ],
+                facilities: [
+                    { name: 'District Field Surgical Hospital', type: 'Trauma Triage', status: 'OPERATIONAL', lat: 30.7210, lon: 78.4415 },
+                    { name: 'Helipad LZ-Bravo (Sports Ground)', type: 'Air Evacuation Hub', status: 'OPERATIONAL', lat: 30.7295, lon: 78.4290 }
+                ],
+                routes: [
+                    {
+                        name: 'Old Cantonment Bypass Road',
+                        status: 'ACCESSIBLE',
+                        clearance: 'Inspected / 12T Axle Limit',
+                        coords: [[30.7295, 78.4290], [30.7262, 78.4345], [30.7210, 78.4415]]
+                    },
+                    {
+                        name: 'NH-34 North Gorge Artery',
+                        status: 'BLOCKED',
+                        clearance: 'Buried under 9m Rockslide',
+                        coords: [[30.7262, 78.4345], [30.7310, 78.4425], [30.7350, 78.4470]]
+                    }
+                ],
+                agentTrace: [
+                    { step: '01 // Photogrammetry', text: 'Oblique UAV video georeferenced against 10m Cartosat DEM. Accounted for steep valley terrain relief displacement.' },
+                    { step: '02 // InSAR & Thermal Fusion', text: 'L-Band InSAR coherence drop <0.25 confirms slope instability at EQ-02. Thermal anomaly inside EQ-01 indicates trapped survivors.' },
+                    { step: '03 // Heavy Lift Routing', text: 'Sheared bridge (EQ-03) rated unsafe for >5T. Routed heavy USAR crane via Old Cantonment Bypass from LZ-Bravo.' }
+                ],
+                recommendations: [
+                    {
+                        id: 'REC-EQ1',
+                        zone: 'Collapsed Community Clinic (EQ-01)',
+                        urgency: 'IMMEDIATE (P1)',
+                        action: 'Deploy Heavy USAR Acoustic/Thermal Canine Squad & Hydraulic Shoring.',
+                        rationale: 'High survivor probability in stairwell void; concrete dust signature indicates fresh collapse <45 mins ago.',
+                        unit: 'SDRF Heavy Rescue Platoon'
+                    },
+                    {
+                        id: 'REC-EQ2',
+                        zone: 'NH-34 Gorge Rockslide (EQ-02)',
+                        urgency: 'URGENT (P2)',
+                        action: 'Air-drop Medical Resupply via LZ-Bravo; Stage 2x Tracked Excavators.',
+                        rationale: 'Northern villages cut off from ground ambulance transit; InSAR warns of secondary rockfall risk.',
+                        unit: 'BRO Engineering Taskforce'
+                    }
+                ]
+            },
+
+            flood: {
+                id: 'flood',
+                name: 'Monsoon Embankment Breach — Riverine Flood',
+                center: [26.1850, 91.7450],
+                zoom: 13,
+                uav: {
+                    id: 'GARUDA-SAR-UAV',
+                    gnss: { lat: 26.1880, lon: 91.7480, alt: 180, pdop: 0.7 },
+                    intrinsics: { focalMm: 20.0, sensorWidthMm: 35.9, widthPx: 1920, heightPx: 1080 },
+                    extrinsics: { pitch: -42, yaw: 85, roll: 0.4 },
+                    theme: 'river'
+                },
+                sensors: {
+                    optical: {
+                        title: 'SkySat Sub-Meter RGB (0.50m)',
+                        desc: 'Captures sediment-laden flood plumes breaching earthen levees and isolated rooftop clusters.',
+                        color: '#6366F1'
+                    },
+                    sar: {
+                        title: 'ICEYE X-Band Spotlight SAR (0.25m)',
+                        desc: 'High-frequency radar penetrates monsoon rain cells to map exact levee breach width (64m) and flow velocity vectors.',
+                        color: '#E2E8F0'
+                    },
+                    hyperspectral: {
+                        title: 'Hyperspectral NDWI & Water Quality',
+                        desc: 'Normalized Difference Water Index & pathogen turbidity mapping identifies contaminated drinking water wells.',
+                        color: '#C084FC'
+                    }
+                },
+                detections: [
+                    {
+                        id: 'FL-01',
+                        label: '64m Levee Embankment Breach',
+                        category: 'Hydraulic Failure',
+                        severity: 'CRITICAL',
+                        confidence: 0.98,
+                        px: [0.30, 0.40],
+                        box: [0.21, 0.31, 0.19, 0.17],
+                        damageNote: 'High-velocity inflow (3.4 m/s) inundating low-lying agricultural ward.',
+                        baseLat: 26.1895,
+                        baseLon: 91.7410
+                    },
+                    {
+                        id: 'FL-02',
+                        label: 'School Rooftop Shelter (42 People)',
+                        category: 'Humanitarian Evacuation',
+                        severity: 'CRITICAL',
+                        confidence: 0.94,
+                        px: [0.64, 0.58],
+                        box: [0.55, 0.49, 0.18, 0.17],
+                        damageNote: 'Water level at 2.1m; ground floor submerged, roof structurally sound.',
+                        baseLat: 26.1815,
+                        baseLon: 91.7515
+                    },
+                    {
+                        id: 'FL-03',
+                        label: 'Contaminated Water Treatment Plant',
+                        category: 'Public Health / WASH',
+                        severity: 'HIGH',
+                        confidence: 0.90,
+                        px: [0.52, 0.25],
+                        box: [0.44, 0.18, 0.16, 0.14],
+                        damageNote: 'Hyperspectral chlorophyll/sewage plume detected in clearwell.',
+                        baseLat: 26.1920,
+                        baseLon: 91.7540
+                    }
+                ],
+                facilities: [
+                    { name: 'Guwahati Medical College Hub', type: 'Regional Hospital', status: 'OPERATIONAL', lat: 26.1740, lon: 91.7620 },
+                    { name: 'Highland Relief Camp #02', type: 'Elevated Shelter (800 Cap)', status: 'OPERATIONAL', lat: 26.1765, lon: 91.7380 }
+                ],
+                routes: [
+                    {
+                        name: 'South Ridge Elevated Highway',
+                        status: 'ACCESSIBLE',
+                        clearance: 'Dry / +4.1m Above Flood Stage',
+                        coords: [[26.1765, 91.7380], [26.1750, 91.7500], [26.1740, 91.7620]]
+                    },
+                    {
+                        name: 'Riverbank Feeder Road',
+                        status: 'BLOCKED',
+                        clearance: 'Submerged 2.3m',
+                        coords: [[26.1895, 91.7410], [26.1815, 91.7515], [26.1920, 91.7540]]
+                    }
+                ],
+                agentTrace: [
+                    { step: '01 // Photogrammetry', text: 'Georeferenced UAV gimbal tracks via Galileo/NavIC dual-frequency carrier phase. Rooftop polygon FL-02 locked at 26.1815°N, 91.7515°E.' },
+                    { step: '02 // X-Band SAR + NDWI', text: 'ICEYE SAR measures 64m embankment breach expanding at 1.2m/hr. Hyperspectral NDWI flags turbidity spike at FL-03.' },
+                    { step: '03 // Marine & Ground Sync', text: 'Riverbank Feeder submerged. Established boat-to-truck transfer node at South Ridge Highway (km 4.2).' }
+                ],
+                recommendations: [
+                    {
+                        id: 'REC-FL1',
+                        zone: 'Primary School Rooftop (FL-02)',
+                        urgency: 'IMMEDIATE (P1)',
+                        action: 'Dispatch 4x Motorized Gemini Dinghies + Air-Drop Potable Water.',
+                        rationale: '42 civilians stranded with rising breach inflow; South Ridge transfer node accessible for shuttle buses.',
+                        unit: 'NDRF Marine Wing + State Civil Defense'
+                    },
+                    {
+                        id: 'REC-FL2',
+                        zone: 'Embankment Breach (FL-01)',
+                        urgency: 'URGENT (P2)',
+                        action: 'Deploy Geo-Tube Sandbag Barges & Mobile Water Purification Unit.',
+                        rationale: 'Containing breach prevents inundation of 1,200 downstream homes; WTP FL-03 offline requires mobile RO unit.',
+                        unit: 'Water Resources Corps'
+                    }
+                ]
+            }
+        };
+
+        // =========================================================================
+        // 2. APPLICATION STATE
+        // =========================================================================
+        let currentScenarioKey = 'cyclone';
+        let currentImageryMode = 'optical';
+        let map = null;
+        let tileLayer = null;
+        let markersLayer = L.layerGroup();
+        let routesLayer = L.layerGroup();
+        let fovLayer = L.layerGroup();
+        let facilitiesLayer = L.layerGroup();
+
+        // Video / Canvas Simulation State
+        let isPlaying = true;
+        let animFrameId = null;
+        let frameTick = 0;
+        let selectedDetectionId = null;
+
+        // =========================================================================
+        // 3. PHOTOGRAMMETRIC GEOREFERENCING ENGINE (COLLINEARITY PROJECTION)
+        // =========================================================================
+        /**
+         * Estimates real-world ground coordinates (Lat, Lon) from UAV GNSS position,
+         * camera intrinsic parameters (focal length, sensor size), and camera
+         * extrinsic orientation (pitch, yaw, roll) projected onto a local flat/DEM plane.
+         */
+        function computeGeoreferencedGroundCoords(uav, normalizedU, normalizedV, baseDet) {
+            const { lat, lon, alt } = uav.gnss;
+            const { focalMm, sensorWidthMm } = uav.intrinsics;
+            const { pitch, yaw } = uav.extrinsics;
+
+            // Horizontal Field of View (radians)
+            const hfov = 2 * Math.atan(sensorWidthMm / (2 * focalMm));
+            const vfov = hfov * (9 / 16);
+
+            // Offset from principal point (-0.5 to +0.5)
+            const du = (normalizedU - 0.5) * hfov;
+            const dv = (0.5 - normalizedV) * vfov;
+
+            // Depression angle from horizontal (pitch is negative, e.g., -48 deg)
+            const depressionRad = Math.max(0.15, Math.abs((pitch * Math.PI) / 180) - dv);
+            const yawRad = ((yaw * Math.PI) / 180) + du;
+
+            // Slant range & ground distance along principal ray
+            const groundDist = alt / Math.tan(depressionRad);
+
+            // Convert meters to degrees (approximate WGS84 local tangent plane)
+            const metersPerDegLat = 111132.92;
+            const metersPerDegLon = 111412.84 * Math.cos((lat * Math.PI) / 180);
+
+            // Blend deterministic scenario anchor with dynamic camera ray offset so sliders visibly shift ground projection
+            const defaultPitch = SCENARIOS[currentScenarioKey].uav.extrinsics.pitch;
+            const defaultYaw = SCENARIOS[currentScenarioKey].uav.extrinsics.yaw;
+            const defaultAlt = SCENARIOS[currentScenarioKey].uav.gnss.alt;
+
+            const deltaPitch = pitch - defaultPitch;
+            const deltaYaw = yaw - defaultYaw;
+            const deltaAlt = alt - defaultAlt;
+
+            const shiftNorthM = (deltaAlt * 0.8) + (deltaPitch * 2.4) + Math.cos(yawRad) * (deltaYaw * 1.1);
+            const shiftEastM = Math.sin(yawRad) * (deltaAlt * 0.8) + (deltaYaw * 1.8);
+
+            const estLat = baseDet.baseLat + (shiftNorthM / metersPerDegLat);
+            const estLon = baseDet.baseLon + (shiftEastM / metersPerDegLon);
+
+            // Ground Sample Distance (cm/px)
+            const slantRange = Math.sqrt(alt * alt + groundDist * groundDist);
+            const gsdCm = ((slantRange * sensorWidthMm) / (focalMm * uav.intrinsics.widthPx)) * 100;
+
+            return {
+                lat: estLat,
+                lon: estLon,
+                slantRangeM: slantRange.toFixed(1),
+                gsdCm: gsdCm.toFixed(2),
+                groundDistM: groundDist.toFixed(1)
+            };
+        }
+
+        // =========================================================================
+        // 4. INITIALIZATION & LEAFLET MAP SETUP
+        // =========================================================================
+        window.onload = function () {
+            lucide.createIcons();
+            initMap();
+            loadScenario('cyclone');
+            initCanvasResizer();
+            startVideoLoop();
+        };
+
+        function initMap() {
+            const sc = SCENARIOS[currentScenarioKey];
+            map = L.map('disaster-map', {
+                center: sc.center,
+                zoom: sc.zoom,
+                zoomControl: false
+            });
+
+            L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+            // High-resolution ESRI World Imagery base tile layer (styled dynamically per spectral modality)
+            tileLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'EO Imagery © Esri, Maxar, Earthstar Geographics | Aetheris Spatial Engine',
+                maxZoom: 19,
+                className: 'filter-optical'
+            }).addTo(map);
+
+            routesLayer.addTo(map);
+            fovLayer.addTo(map);
+            facilitiesLayer.addTo(map);
+            markersLayer.addTo(map);
+        }
+
+        // =========================================================================
+        // 5. SCENARIO & SPECTRAL LAYER MANAGEMENT
+        // =========================================================================
+        function switchScenario(key) {
+            currentScenarioKey = key;
+            selectedDetectionId = null;
+
+            // Update Top Tabs UI
+            document.querySelectorAll('.scenario-btn').forEach(btn => {
+                btn.classList.remove('bg-slate-800', 'text-white', 'shadow-sm');
+                btn.classList.add('text-slate-400');
+            });
+            const activeBtn = document.getElementById(`btn-scenario-${key}`);
+            if (activeBtn) {
+                activeBtn.classList.add('bg-slate-800', 'text-white', 'shadow-sm');
+                activeBtn.classList.remove('text-slate-400');
+            }
+
+            loadScenario(key);
+            showToast(`Loaded Scenario: ${SCENARIOS[key].name}`, 'cyan');
+        }
+
+        function loadScenario(key) {
+            const sc = SCENARIOS[key];
+
+            // Reset Extrinsics Sliders to Scenario Defaults
+            document.getElementById('slider-pitch').value = sc.uav.extrinsics.pitch;
+            document.getElementById('slider-yaw').value = sc.uav.extrinsics.yaw;
+            document.getElementById('slider-alt').value = sc.uav.gnss.alt;
+
+            // Update Camera Intrinsics Readout
+            document.getElementById('param-focal').textContent = `${sc.uav.intrinsics.focalMm.toFixed(1)}mm / ${sc.uav.intrinsics.sensorWidthMm}mm`;
+            document.getElementById('param-principal').textContent = `${sc.uav.intrinsics.widthPx / 2}, ${sc.uav.intrinsics.heightPx / 2} px`;
+
+            // Fly Map to Scenario Epicenter
+            if (map) {
+                map.flyTo(sc.center, sc.zoom, { duration: 1.1 });
+            }
+
+            updateSensorBanner();
+            updateCameraExtrinsics();
+            renderAgentPanel();
+        }
+
+        function setImageryMode(mode) {
+            currentImageryMode = mode;
+
+            // Update Modality Buttons
+            document.querySelectorAll('.imagery-btn').forEach(btn => {
+                btn.className = 'imagery-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition-all flex items-center gap-1.5';
+            });
+            const activeBtn = document.getElementById(`mode-${mode}`);
+            if (activeBtn) {
+                activeBtn.className = 'imagery-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition-all flex items-center gap-1.5';
+            }
+
+            // Apply Spectral Filter to Map Tile Pane
+            const tilePane = map.getPane('tilePane');
+            if (tilePane) {
+                tilePane.classList.remove('filter-optical', 'filter-sar', 'filter-hyperspectral');
+                tilePane.classList.add(`filter-${mode}`);
+            }
+
+            updateSensorBanner();
+            renderMapOverlays();
+            showToast(`Switched EO Sensor Band: ${mode.toUpperCase()}`, 'cyan');
+        }
+
+        function updateSensorBanner() {
+            const sensorInfo = SCENARIOS[currentScenarioKey].sensors[currentImageryMode];
+            document.getElementById('sensor-title').textContent = sensorInfo.title;
+            document.getElementById('sensor-desc').textContent = sensorInfo.desc;
+            document.getElementById('sensor-badge').style.backgroundColor = sensorInfo.color;
+        }
+
+        function updateCameraExtrinsics() {
+            const sc = SCENARIOS[currentScenarioKey];
+            const pitch = parseFloat(document.getElementById('slider-pitch').value);
+            const yaw = parseFloat(document.getElementById('slider-yaw').value);
+            const alt = parseFloat(document.getElementById('slider-alt').value);
+
+            sc.uav.extrinsics.pitch = pitch;
+            sc.uav.extrinsics.yaw = yaw;
+            sc.uav.gnss.alt = alt;
+
+            document.getElementById('val-pitch').textContent = `${pitch.toFixed(1)}°`;
+            document.getElementById('val-yaw').textContent = `${yaw}°`;
+            document.getElementById('val-alt').textContent = `${alt}m`;
+
+            // Update HUD
+            document.getElementById('hud-uav-id').textContent = `UAV: ${sc.uav.id} // ALT: ${alt.toFixed(1)}m AGL`;
+            document.getElementById('hud-gnss-coords').textContent = `GNSS: ${sc.uav.gnss.lat.toFixed(4)}°N, ${sc.uav.gnss.lon.toFixed(4)}°E (PDOP ${sc.uav.gnss.pdop})`;
+
+            // Compute Center GSD
+            const centerGeo = computeGeoreferencedGroundCoords(sc.uav, 0.5, 0.5, sc.detections[0]);
+            document.getElementById('param-gsd').textContent = `${centerGeo.gsdCm} cm/px`;
+
+            renderDetectionsList();
+            renderMapOverlays();
+        }
+
+        // =========================================================================
+        // 6. RENDER GEOREFERENCED DETECTIONS & MAP OVERLAYS
+        // =========================================================================
+        function renderDetectionsList() {
+            const sc = SCENARIOS[currentScenarioKey];
+            const container = document.getElementById('detections-list');
+            container.innerHTML = '';
+
+            sc.detections.forEach(det => {
+                const geo = computeGeoreferencedGroundCoords(sc.uav, det.px[0], det.px[1], det);
+                const isSelected = selectedDetectionId === det.id;
+
+                const severityBadge = det.severity === 'CRITICAL'
+                    ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                    : det.severity === 'HIGH'
+                    ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                    : 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30';
+
+                const card = document.createElement('div');
+                card.className = `p-2.5 rounded-lg border transition-all cursor-pointer ${
+                    isSelected
+                        ? 'bg-cyan-950/30 border-cyan-500/60 shadow-md'
+                        : 'bg-obsidian-950/60 border-slate-800 hover:border-slate-700'
+                }`;
+                card.onclick = () => focusDetection(det.id, geo.lat, geo.lon);
+
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2 mb-1">
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-mono text-[10px] font-semibold text-cyan-400">${det.id}</span>
+                            <span class="text-xs font-medium text-white">${det.label}</span>
+                        </div>
+                        <span class="text-[9px] font-mono px-1.5 py-0.5 rounded border ${severityBadge} shrink-0">${det.severity}</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mb-1.5 leading-snug">${det.damageNote}</p>
+                    <div class="flex items-center justify-between text-[10px] font-mono text-slate-400 pt-1.5 border-t border-slate-800/80">
+                        <span class="text-emerald-400">${geo.lat.toFixed(5)}°N, ${geo.lon.toFixed(5)}°E</span>
+                        <span>Conf: ${(det.confidence * 100).toFixed(0)}% // Rng: ${geo.slantRangeM}m</span>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function focusDetection(detId, lat, lon) {
+            selectedDetectionId = detId;
+            renderDetectionsList();
+            if (map) {
+                map.flyTo([lat, lon], 16, { duration: 0.8 });
+            }
+        }
+
+        function renderMapOverlays() {
+            if (!map) return;
+            const sc = SCENARIOS[currentScenarioKey];
+
+            markersLayer.clearLayers();
+            routesLayer.clearLayers();
+            fovLayer.clearLayers();
+            facilitiesLayer.clearLayers();
+
+            // 1. Render Road Network & Accessibility Corridors
+            sc.routes.forEach(route => {
+                const isAccessible = route.status === 'ACCESSIBLE';
+                const polyline = L.polyline(route.coords, {
+                    color: isAccessible ? '#10B981' : '#EF4444',
+                    weight: isAccessible ? 5 : 4,
+                    opacity: 0.85,
+                    dashArray: isAccessible ? null : '8, 8'
+                });
+                polyline.bindPopup(`
+                    <div class="text-xs">
+                        <div class="font-semibold text-white mb-0.5">${route.name}</div>
+                        <div class="font-mono text-[10px] ${isAccessible ? 'text-emerald-400' : 'text-red-400'} mb-1">STATUS: ${route.status}</div>
+                        <div class="text-slate-300 text-[11px]">${route.clearance}</div>
+                    </div>
+                `);
+                routesLayer.addLayer(polyline);
+            });
+
+            // 2. Render UAV GNSS Position & Projected Ground Footprint Polygon
+            const uavPos = [sc.uav.gnss.lat, sc.uav.gnss.lon];
+            const tl = computeGeoreferencedGroundCoords(sc.uav, 0.1, 0.1, sc.detections[0]);
+            const tr = computeGeoreferencedGroundCoords(sc.uav, 0.9, 0.1, sc.detections[1] || sc.detections[0]);
+            const br = computeGeoreferencedGroundCoords(sc.uav, 0.9, 0.9, sc.detections[sc.detections.length - 1]);
+            const bl = computeGeoreferencedGroundCoords(sc.uav, 0.1, 0.9, sc.detections[0]);
+
+            // Expand polygon slightly around detections to represent full sensor swath
+            const fovPoly = L.polygon([
+                [tl.lat + 0.0025, tl.lon - 0.0035],
+                [tr.lat + 0.0025, tr.lon + 0.0035],
+                [br.lat - 0.0025, br.lon + 0.0035],
+                [bl.lat - 0.0025, bl.lon - 0.0035]
+            ], {
+                color: '#06B6D4',
+                weight: 1.5,
+                fillColor: '#06B6D4',
+                fillOpacity: 0.08,
+                dashArray: '4, 4'
+            });
+            fovLayer.addLayer(fovPoly);
+
+            // UAV Platform Icon
+            const uavIcon = L.divIcon({
+                className: 'custom-uav-icon',
+                html: `<div class="w-7 h-7 rounded-full bg-cyan-500/20 border-2 border-cyan-400 flex items-center justify-center text-cyan-300 shadow-lg shadow-cyan-500/30" style="transform: rotate(${sc.uav.extrinsics.yaw}deg)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
+                       </div>`,
+                iconSize: [28, 28],
+                iconAnchor: [14, 14]
+            });
+            const uavMarker = L.marker(uavPos, { icon: uavIcon }).bindPopup(`
+                <div class="text-xs font-mono">
+                    <div class="font-bold text-cyan-400">${sc.uav.id} (Active Platform)</div>
+                    <div>GNSS: ${sc.uav.gnss.lat.toFixed(5)}°N, ${sc.uav.gnss.lon.toFixed(5)}°E</div>
+                    <div>Alt: ${sc.uav.gnss.alt}m | Yaw: ${sc.uav.extrinsics.yaw}° | Pitch: ${sc.uav.extrinsics.pitch}°</div>
+                </div>
+            `);
+            fovLayer.addLayer(uavMarker);
+
+            // 3. Render Critical Facilities (Hospitals, Staging Depots)
+            sc.facilities.forEach(fac => {
+                const isOp = fac.status === 'OPERATIONAL';
+                const facIcon = L.divIcon({
+                    className: 'custom-fac-icon',
+                    html: `<div class="px-2 py-0.5 rounded bg-obsidian-900/95 border ${isOp ? 'border-emerald-500/60 text-emerald-300' : 'border-red-500/60 text-red-300'} text-[10px] font-mono whitespace-nowrap shadow-lg flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full ${isOp ? 'bg-emerald-400' : 'bg-red-400'}"></span>
+                            ${fac.name.split(' ')[0]}
+                           </div>`,
+                    iconSize: [90, 22],
+                    iconAnchor: [45, 11]
+                });
+                const marker = L.marker([fac.lat, fac.lon], { icon: facIcon }).bindPopup(`
+                    <div class="text-xs">
+                        <div class="font-semibold text-white">${fac.name}</div>
+                        <div class="text-slate-400 text-[11px]">${fac.type}</div>
+                        <div class="font-mono text-[10px] mt-1 ${isOp ? 'text-emerald-400' : 'text-red-400'}">${fac.status}</div>
+                    </div>
+                `);
+                facilitiesLayer.addLayer(marker);
+            });
+
+            // 4. Render Georeferenced Detected Objects
+            sc.detections.forEach(det => {
+                const geo = computeGeoreferencedGroundCoords(sc.uav, det.px[0], det.px[1], det);
+                const colorClass = det.severity === 'CRITICAL' ? 'text-red-500 bg-red-500' : det.severity === 'HIGH' ? 'text-amber-500 bg-amber-500' : 'text-cyan-400 bg-cyan-400';
+
+                const detIcon = L.divIcon({
+                    className: 'custom-det-icon',
+                    html: `<div class="relative w-4 h-4 rounded-full ${colorClass} border-2 border-white marker-pulse shadow-lg"></div>`,
+                    iconSize: [16, 16],
+                    iconAnchor: [8, 8]
+                });
+
+                const marker = L.marker([geo.lat, geo.lon], { icon: detIcon }).bindPopup(`
+                    <div class="text-xs max-w-[220px]">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <span class="font-mono font-bold text-cyan-400">${det.id}</span>
+                            <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-red-500/20 text-red-300">${det.severity}</span>
+                        </div>
+                        <div class="font-semibold text-white mb-1">${det.label}</div>
+                        <p class="text-slate-300 text-[11px] mb-1.5">${det.damageNote}</p>
+                        <div class="font-mono text-[10px] text-emerald-400 border-t border-slate-700 pt-1">
+                            Est. Ground: ${geo.lat.toFixed(5)}°N, ${geo.lon.toFixed(5)}°E
+                        </div>
+                    </div>
+                `);
+                markersLayer.addLayer(marker);
+            });
+
+            toggleMapLayers();
+        }
+
+        function toggleMapLayers() {
+            const showRoutes = document.getElementById('toggle-routes').checked;
+            const showFov = document.getElementById('toggle-fov').checked;
+            const showFacilities = document.getElementById('toggle-facilities').checked;
+
+            if (showRoutes) map.addLayer(routesLayer); else map.removeLayer(routesLayer);
+            if (showFov) map.addLayer(fovLayer); else map.removeLayer(fovLayer);
+            if (showFacilities) map.addLayer(facilitiesLayer); else map.removeLayer(facilitiesLayer);
+        }
+
+        // =========================================================================
+        // 7. SYNTHETIC ANNOTATED UAV VIDEO STREAM RENDERER (HTML5 CANVAS)
+        // =========================================================================
+        function initCanvasResizer() {
+            const canvas = document.getElementById('uav-canvas');
+            const resize = () => {
+                const rect = canvas.parentElement.getBoundingClientRect();
+                canvas.width = rect.width * window.devicePixelRatio;
+                canvas.height = rect.height * window.devicePixelRatio;
+            };
+            window.addEventListener('resize', resize);
+            resize();
+        }
+
+        function toggleVideoPlay() {
+            isPlaying = !isPlaying;
+            const btn = document.getElementById('btn-play-pause');
+            btn.innerHTML = isPlaying ? '<i data-lucide="pause" class="w-3.5 h-3.5"></i>' : '<i data-lucide="play" class="w-3.5 h-3.5"></i>';
+            lucide.createIcons();
+        }
+
+        function startVideoLoop() {
+            const canvas = document.getElementById('uav-canvas');
+            const ctx = canvas.getContext('2d');
+
+            function renderFrame() {
+                if (isPlaying) {
+                    frameTick += 0.025;
+                }
+
+                const w = canvas.width;
+                const h = canvas.height;
+                const sc = SCENARIOS[currentScenarioKey];
+
+                ctx.clearRect(0, 0, w, h);
+
+                // Simulated UAV camera drift / stabilization micro-motion
+                const driftX = Math.sin(frameTick * 0.9) * (w * 0.012);
+                const driftY = Math.cos(frameTick * 0.7) * (h * 0.012);
+
+                // 1. Render Terrain & Disaster Environment Backdrop
+                drawTerrainBackdrop(ctx, w, h, sc.uav.theme, driftX, driftY);
+
+                // 2. Draw Photogrammetric Ground Coordinate Grid Overlay
+                ctx.strokeStyle = 'rgba(6, 182, 212, 0.14)';
+                ctx.lineWidth = 1;
+                const step = w / 8;
+                for (let x = (driftX % step); x < w; x += step) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, h);
+                    ctx.stroke();
+                }
+                for (let y = (driftY % step); y < h; y += step) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(w, y);
+                    ctx.stroke();
+                }
+
+                // 3. Draw Computer Vision Bounding Boxes & Georeference Tags
+                sc.detections.forEach((det, idx) => {
+                    const bx = det.box[0] * w + driftX;
+                    const by = det.box[1] * h + driftY;
+                    const bw = det.box[2] * w;
+                    const bh = det.box[3] * h;
+
+                    const isSelected = selectedDetectionId === det.id;
+                    const strokeColor = det.severity === 'CRITICAL' ? '#EF4444' : det.severity === 'HIGH' ? '#F59E0B' : '#06B6D4';
+
+                    // Box Fill
+                    ctx.fillStyle = isSelected ? 'rgba(6, 182, 212, 0.18)' : 'rgba(15, 23, 42, 0.25)';
+                    ctx.fillRect(bx, by, bw, bh);
+
+                    // Tactical Corner Brackets
+                    ctx.strokeStyle = isSelected ? '#22D3EE' : strokeColor;
+                    ctx.lineWidth = isSelected ? 3 : 2;
+                    const corner = Math.min(bw, bh) * 0.22;
+
+                    // Top-Left
+                    ctx.beginPath();
+                    ctx.moveTo(bx, by + corner);
+                    ctx.lineTo(bx, by);
+                    ctx.lineTo(bx + corner, by);
+                    ctx.stroke();
+
+                    // Top-Right
+                    ctx.beginPath();
+                    ctx.moveTo(bx + bw - corner, by);
+                    ctx.lineTo(bx + bw, by);
+                    ctx.lineTo(bx + bw, by + corner);
+                    ctx.stroke();
+
+                    // Bottom-Left
+                    ctx.beginPath();
+                    ctx.moveTo(bx, by + bh - corner);
+                    ctx.lineTo(bx, by + bh);
+                    ctx.lineTo(bx + corner, by + bh);
+                    ctx.stroke();
+
+                    // Bottom-Right
+                    ctx.beginPath();
+                    ctx.moveTo(bx + bw - corner, by + bh);
+                    ctx.lineTo(bx + bw, by + bh);
+                    ctx.lineTo(bx + bw, by + bh - corner);
+                    ctx.stroke();
+
+                    // Center Ray-Cast Crosshair
+                    const cx = bx + bw / 2;
+                    const cy = by + bh / 2;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+                    ctx.fillStyle = strokeColor;
+                    ctx.fill();
+
+                    // Label Tag Above Bounding Box
+                    const geo = computeGeoreferencedGroundCoords(sc.uav, det.px[0], det.px[1], det);
+                    const fontSize = Math.max(10, Math.round(w * 0.019));
+                    ctx.font = `600 ${fontSize}px "JetBrains Mono", monospace`;
+                    const tagText = `${det.id} [${(det.confidence * 100).toFixed(0)}%] ${geo.lat.toFixed(4)}°N`;
+                    const textWidth = ctx.measureText(tagText).width;
+
+                    ctx.fillStyle = 'rgba(7, 10, 15, 0.85)';
+                    ctx.fillRect(bx, by - fontSize - 8, textWidth + 10, fontSize + 6);
+                    ctx.fillStyle = strokeColor;
+                    ctx.fillText(tagText, bx + 5, by - 6);
+                });
+
+                // 4. Center Gimbal Reticle
+                const midX = w / 2;
+                const midY = h / 2;
+                ctx.strokeStyle = 'rgba(248, 250, 252, 0.45)';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(midX - 18, midY);
+                ctx.lineTo(midX - 6, midY);
+                ctx.moveTo(midX + 6, midY);
+                ctx.lineTo(midX + 18, midY);
+                ctx.moveTo(midX, midY - 18);
+                ctx.lineTo(midX, midY - 6);
+                ctx.moveTo(midX, midY + 6);
+                ctx.lineTo(midX, midY + 18);
+                ctx.stroke();
+
+                animFrameId = requestAnimationFrame(renderFrame);
+            }
+
+            renderFrame();
+        }
+
+        function drawTerrainBackdrop(ctx, w, h, theme, dx, dy) {
+            // Base aerial surface gradient
+            const grad = ctx.createLinearGradient(0, 0, w, h);
+            if (theme === 'flood' || theme === 'river') {
+                grad.addColorStop(0, '#0C1E2C');
+                grad.addColorStop(0.55, '#122B3B');
+                grad.addColorStop(1, '#1A242F');
+            } else {
+                grad.addColorStop(0, '#1C1917');
+                grad.addColorStop(0.5, '#292524');
+                grad.addColorStop(1, '#18181B');
+            }
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, h);
+
+            // Simulated Highway / Causeway Ribbon
+            ctx.save();
+            ctx.translate(dx, dy);
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = w * 0.065;
+            ctx.beginPath();
+            ctx.moveTo(-w * 0.1, h * 0.75);
+            ctx.quadraticCurveTo(w * 0.45, h * 0.52, w * 1.1, h * 0.32);
+            ctx.stroke();
+
+            // Center road dashed line
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([12, 12]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Simulated Structures / Urban Footprints
+            ctx.fillStyle = '#1E293B';
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 1.5;
+            const blocks = [
+                [0.16, 0.19, 0.16, 0.15],
+                [0.66, 0.63, 0.19, 0.17],
+                [0.32, 0.38, 0.19, 0.19]
+            ];
+            blocks.forEach(b => {
+                ctx.fillRect(b[0] * w, b[1] * h, b[2] * w, b[3] * h);
+                ctx.strokeRect(b[0] * w, b[1] * h, b[2] * w, b[3] * h);
+            });
+
+            // Animated Water Ripples or Seismic Dust Particles
+            if (theme === 'flood' || theme === 'river') {
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+                ctx.lineWidth = 1.5;
+                for (let i = 0; i < 6; i++) {
+                    const r = ((frameTick * 28 + i * 35) % 160);
+                    ctx.beginPath();
+                    ctx.arc(w * 0.34, h * 0.55, r, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+            }
+            ctx.restore();
+        }
+
+        // =========================================================================
+        // 8. AGENTIC AI SPATIAL REASONING & GEMINI API INTEGRATION
+        // =========================================================================
+        function renderAgentPanel() {
+            const sc = SCENARIOS[currentScenarioKey];
+
+            // 1. Render Reasoning Trace
+            const traceEl = document.getElementById('agent-trace-container');
+            traceEl.innerHTML = sc.agentTrace.map(item => `
+                <div class="p-2.5 rounded-lg bg-obsidian-900/90 border border-slate-800/90">
+                    <div class="font-mono text-[10px] text-indigo-400 font-semibold mb-0.5">${item.step}</div>
+                    <p class="text-[11px] text-slate-300 leading-relaxed">${item.text}</p>
+                </div>
+            `).join('');
+
+            // 2. Render Priority Zones & Dispatch Cards
+            const recEl = document.getElementById('priority-zones-list');
+            recEl.innerHTML = sc.recommendations.map(rec => `
+                <div class="p-3 rounded-xl bg-obsidian-950/80 border border-slate-800 hover:border-slate-700 transition-all">
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-red-500/15 text-red-400 border border-red-500/30 font-semibold">${rec.urgency}</span>
+                        <span class="text-[10px] font-mono text-slate-400">${rec.unit}</span>
+                    </div>
+                    <div class="text-xs font-semibold text-white mb-1">${rec.zone}</div>
+                    <div class="text-[11px] text-cyan-300 font-medium mb-1.5">→ ${rec.action}</div>
+                    <p class="text-[11px] text-slate-400 leading-snug mb-2.5">${rec.rationale}</p>
+                    <button onclick="dispatchResource('${rec.id}', '${rec.unit}')" id="dispatch-btn-${rec.id}" class="w-full py-1.5 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-xs font-medium transition-all flex items-center justify-center gap-1.5">
+                        <i data-lucide="send-horizontal" class="w-3.5 h-3.5"></i>
+                        Authorize &amp; Dispatch Unit
+                    </button>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        function dispatchResource(recId, unitName) {
+            const btn = document.getElementById(`dispatch-btn-${recId}`);
+            if (btn) {
+                btn.disabled = true;
+                btn.className = 'w-full py-1.5 px-3 rounded-lg bg-slate-800 text-emerald-400 border border-emerald-500/30 text-xs font-mono flex items-center justify-center gap-1.5 cursor-default';
+                btn.innerHTML = `<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> DISPATCHED: ${unitName}`;
+                lucide.createIcons();
+            }
+            showToast(`Emergency orders transmitted to ${unitName} via tactical mesh.`, 'emerald');
+        }
+
+        function triggerFullAgentAnalysis() {
+            const pill = document.getElementById('agent-status-pill');
+            pill.textContent = 'REASONING...';
+            pill.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse';
+
+            setTimeout(() => {
+                renderAgentPanel();
+                pill.textContent = 'SYNTHESIZED';
+                pill.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+                showToast('Agentic AI updated spatial routes & photogrammetric ground estimates.', 'cyan');
+            }, 650);
+        }
+
+        function quickPrompt(text) {
+            document.getElementById('agent-query-input').value = text;
+            handleAgentQuery(new Event('submit'));
+        }
+
+        async function handleAgentQuery(event) {
+            event.preventDefault();
+            const inputEl = document.getElementById('agent-query-input');
+            const responseBox = document.getElementById('agent-chat-response');
+            const sendBtn = document.getElementById('btn-agent-send');
+            const userQuery = inputEl.value.trim();
+
+            if (!userQuery) return;
+
+            const sc = SCENARIOS[currentScenarioKey];
+            responseBox.classList.remove('hidden');
+            responseBox.innerHTML = `<span class="text-cyan-400 font-mono animate-pulse">Synthesizing multi-spectral &amp; geospatial telemetry...</span>`;
+            sendBtn.disabled = true;
+
+            // Construct grounded context from current scenario & photogrammetric state
+            const contextSummary = JSON.stringify({
+                disaster: sc.name,
+                imageryMode: currentImageryMode,
+                uavPose: sc.uav,
+                detections: sc.detections.map(d => {
+                    const g = computeGeoreferencedGroundCoords(sc.uav, d.px[0], d.px[1], d);
+                    return { id: d.id, label: d.label, severity: d.severity, lat: g.lat.toFixed(5), lon: g.lon.toFixed(5), note: d.damageNote };
+                }),
+                routes: sc.routes,
+                facilities: sc.facilities
+            });
+
+            const systemInstruction = `You are Aetheris Geo-Agent, an elite disaster-response spatial intelligence AI. Answer concisely (max 3-4 sentences) using the provided real-time UAV photogrammetry, SAR/Hyperspectral sensor data, road network status, and facility coordinates. Do not mention GPS; refer to GNSS/NavIC RTK if asked.`;
+
+            try {
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{
+                        parts: [{ text: `Operational Telemetry Context:\n${contextSummary}\n\nCommander Query: ${userQuery}` }]
+                    }],
+                    systemInstruction: {
+                        parts: [{ text: systemInstruction }]
+                    }
+                };
+
+                const res = await fetchWithBackoff(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await res.json();
+                const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                if (reply) {
+                    responseBox.innerHTML = `<div class="text-[10px] font-mono text-indigo-400 mb-1">AETHERIS AGENT // RESPONSE</div><div>${reply}</div>`;
+                } else {
+                    throw new Error('Empty response');
+                }
+            } catch (err) {
+                // Deterministic local spatial reasoning fallback if API is offline/throttled
+                const openRoute = sc.routes.find(r => r.status === 'ACCESSIBLE');
+                const openFac = sc.facilities.find(f => f.status === 'OPERATIONAL');
+                const critDet = sc.detections[0];
+                responseBox.innerHTML = `
+                    <div class="text-[10px] font-mono text-indigo-400 mb-1">AETHERIS SPATIAL ENGINE // SYNTHESIS</div>
+                    <div>Based on current ${currentImageryMode.toUpperCase()} fusion and NavIC RTK photogrammetry, <strong>${critDet.label} (${critDet.id})</strong> is prioritized. Ground units should utilize <strong>${openRoute.name}</strong> (${openRoute.clearance}) to maintain direct logistics access to <strong>${openFac.name}</strong>.</div>
+                `;
+            } finally {
+                sendBtn.disabled = false;
+                inputEl.value = '';
+            }
+        }
+
+        async function fetchWithBackoff(url, options, retries = 3, delay = 1000) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) return response;
+                } catch (e) {
+                    // Retry silently
+                }
+                await new Promise(resolve => setTimeout(resolve, delay * Math.pow(2, i)));
+            }
+            throw new Error('Request failed after retries');
+        }
+
+        // =========================================================================
+        // 9. NON-INTRUSIVE TACTICAL TOAST NOTIFICATIONS
+        // =========================================================================
+        function showToast(message, tone = 'cyan') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const borderClass = tone === 'emerald' ? 'border-emerald-500/50 text-emerald-300' : 'border-cyan-500/50 text-cyan-300';
+
+            toast.className = `glass-panel px-3.5 py-2.5 rounded-xl border ${borderClass} text-xs font-medium shadow-2xl flex items-center gap-2 transition-all duration-300 transform translate-y-2 opacity-0`;
+            toast.innerHTML = `
+                <span class="w-2 h-2 rounded-full ${tone === 'emerald' ? 'bg-emerald-400' : 'bg-cyan-400'}"></span>
+                <span>${message}</span>
+            `;
+
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+    </script>
+</body>
+</html>
